@@ -1,4 +1,17 @@
-steps:
+name: Daily Copper Scanner
+
+on:
+  # Schedule runs at 13:00 UTC (approx 6:30 PM IST) daily
+  schedule:
+    - cron: '0 13 * * *'
+  # Allows you to run it manually from the Actions tab for testing
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
       - name: Checkout code
         uses: actions/checkout@v3
 
@@ -11,7 +24,7 @@ steps:
         run: |
           pip install -r requirements.txt
 
-      # 👇 ADD THIS DEBUG STEP 👇
+      # 👇 THIS IS THE DEBUG STEP 👇
       - name: List all files (Debug)
         run: |
           echo "Current location:"
