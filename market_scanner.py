@@ -1,12 +1,10 @@
 import pandas as pd
 import requests
-import os
-import sys
 import time
+import sys
 
 # --- CONFIGURATION ---
-# We loop through these metals. 
-# Keys = Westmetall URL codes, Values = Display Names
+# 1. METALS TO SCAN
 METALS = {
     "Cu": "Copper",
     "Al": "Aluminium",
@@ -18,14 +16,11 @@ METALS = {
 
 BASE_URL = "https://www.westmetall.com/en/markdaten.php?action=table&field=LME_{}_cash"
 
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
-TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
+# 2. YOUR TELEGRAM CREDENTIALS (Hardcoded for testing)
+TELEGRAM_TOKEN = "8500620905:AAF2XCtTtRCEt8qXIBja8Iv2N4if_bUd3bg"
+TELEGRAM_CHAT_ID = "707246649"
 
 def send_telegram_alert(message):
-    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        print("⚠️ Telegram credentials missing.")
-        return
-
     send_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
@@ -38,7 +33,6 @@ def send_telegram_alert(message):
         print(f"❌ Telegram Fail: {e}")
 
 def get_metal_data(symbol, name):
-    """Fetches and analyzes data for a single metal."""
     url = BASE_URL.format(symbol)
     print(f"⏳ Fetching {name}...")
     
@@ -70,9 +64,9 @@ def get_metal_data(symbol, name):
         # Signal Logic
         trend = "⚪️"
         if today['Spread'] > today['Spread_SMA_5']:
-            trend = "🟢 Bullish" # Tightening
+            trend = "🟢 Bullish"
         elif today['Spread'] < today['Spread_SMA_5']:
-            trend = "🔴 Bearish" # Loosening
+            trend = "🔴 Bearish"
             
         return {
             "name": name,
@@ -91,12 +85,11 @@ def run_analysis():
     print("🚀 Starting Multi-Metal Scan...")
     results = []
     
-    # Loop through all metals
     for symbol, name in METALS.items():
         data = get_metal_data(symbol, name)
         if data:
             results.append(data)
-        time.sleep(1) # Polite delay to not overload the server
+        time.sleep(1) # Wait 1 second between requests to be polite
     
     if not results:
         print("❌ No data fetched.")
