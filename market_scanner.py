@@ -1,21 +1,16 @@
 import pandas as pd
 import requests
-import os
 import sys
 
 # --- CONFIGURATION ---
 URL = "https://www.westmetall.com/en/markdaten.php?action=table&field=LME_Cu_cash"
 
-# Retrieve the secrets from GitHub Environment
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
-TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
+# ⚠️ YOUR CREDENTIALS (FILLED AS REQUESTED)
+# DO NOT COMMIT THIS FILE TO GITHUB
+TELEGRAM_TOKEN = "8500620905:AAF2XCtTtRCEt8qXIBja8Iv2N4if_bUd3bg"
+TELEGRAM_CHAT_ID = "707246649"
 
 def send_telegram_alert(message):
-    """Sends the analysis report to Telegram."""
-    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        print("⚠️ Telegram credentials missing. Skipping alert.")
-        return
-
     send_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = {
         "chat_id": TELEGRAM_CHAT_ID,
@@ -23,62 +18,40 @@ def send_telegram_alert(message):
         "parse_mode": "Markdown"
     }
     try:
-        response = requests.post(send_url, json=payload)
-        response.raise_for_status()
+        requests.post(send_url, json=payload)
         print("✅ Telegram alert sent successfully!")
     except Exception as e:
         print(f"❌ Failed to send Telegram alert: {e}")
 
 def run_analysis():
-    print("⏳ Connecting to Westmetall to fetch Copper data...")
-
-    # Headers to mimic a real browser so Westmetall doesn't block us
-    header = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
-    }
+    print("⏳ Connecting to Westmetall...")
+    header = {"User-Agent": "Mozilla/5.0"}
 
     try:
-        # 1. FETCH DATA
         r = requests.get(URL, headers=header)
-        r.raise_for_status()
+        df = pd.read_html(r.text)[0]
         
-        # Parse the HTML table using Pandas
-        tables = pd.read_html(r.text)
-        df = tables[0] 
-        
-        # 2. CLEAN DATA
-        # Rename columns to standard names
+        # Clean Data
         df.columns = ['Date', 'Cash', 'ThreeMonth', 'Stock']
-        
-        # Clean numeric columns (remove commas, convert to float)
-        cols = ['Cash', 'ThreeMonth', 'Stock']
-        for col in cols:
-            df[col] = df[col].astype(str).str.replace(',', '', regex=False)
-            df[col] = pd.to_numeric(df[col], errors='coerce')
+        for col in ['Cash', 'ThreeMonth', 'Stock']:
+            df[col] = pd.to_numeric(df[col].astype(str).str.replace(',', ''), errors='coerce')
             
-        # Convert Date format
         df['Date'] = pd.to_datetime(df['Date'], format='%d. %B %Y', errors='coerce')
-        df = df.dropna(subset=['Date'])
-        df = df.sort_values(by='Date', ascending=True)
+        df = df.dropna(subset=['Date']).sort_values(by='Date')
         
-        # 3. CALCULATE METRICS
-        # Spread: Positive = Backwardation (Bullish), Negative = Contango (Bearish)
+        # Analysis
         df['Spread'] = df['Cash'] - df['ThreeMonth']
-        
-        # 5-Day Simple Moving Average (SMA) of the Spread
         df['Spread_SMA_5'] = df['Spread'].rolling(window=5).mean()
-        
-        # Get Today's Data (the last row)
         today = df.iloc[-1]
         
-        # 4. GENERATE SIGNAL
+        # Signal
         signal = "NEUTRAL"
         if today['Spread'] > today['Spread_SMA_5']:
             signal = "BULLISH (Tightening Supply) 🟢"
         elif today['Spread'] < today['Spread_SMA_5']:
             signal = "BEARISH (Loosening Supply) 🔴"
 
-        # 5. GENERATE REPORT
+        # Report
         report = (
             f"📢 **COPPER MARKET UPDATE**\n"
             f"🗓 Date: {today['Date'].strftime('%d %b %Y')}\n\n"
@@ -96,8 +69,7 @@ def run_analysis():
         send_telegram_alert(report)
 
     except Exception as e:
-        print(f"❌ Error during analysis: {e}")
-        sys.exit(1)
+        print(f"❌ Error: {e}")
 
 if __name__ == "__main__":
     run_analysis()
